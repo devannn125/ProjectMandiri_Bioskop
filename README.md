@@ -73,7 +73,8 @@ Akun pemirsa demo sudah punya riwayat menonton sehingga bisa langsung mencoba fi
 
 - **Pembayaran simulasi**: pilih metode (QRIS / Virtual Account / E-Wallet / Kartu Kredit), lalu tekan **Bayar Sekarang** atau **Simulasikan Gagal**. Logika ada di `backend/app/Services/Payments` dan dapat diganti payment gateway asli melalui interface `PaymentGateway`.
 - **Email** (e-ticket, reset password) tidak benar-benar dikirim: `MAIL_MAILER=log` menuliskannya ke `backend/storage/logs/laravel.log`.
-- **Data contoh** (film, bioskop, pengguna) seluruhnya fiktif. Reset kapan saja dengan `php artisan migrate:fresh --seed`.
+- **Data contoh**: film memakai judul asli (Agak Laen, Dune, Jumbo, dll.). Bioskop, pengguna, transaksi, dan review bersifat fiktif. Reset kapan saja dengan `php artisan migrate:fresh --seed`.
+- **Poster film** adalah milik pemegang hak cipta masing-masing dan **tidak disimpan di repository**. Saat `migrate --seed`, seeder mengunduhnya dari Wikipedia ke `storage/app/public/posters` (perlu koneksi internet). Jika gagal diunduh, otomatis dipakai poster SVG sederhana.
 
 ## Pengujian
 

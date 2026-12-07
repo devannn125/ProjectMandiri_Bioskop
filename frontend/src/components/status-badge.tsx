@@ -24,9 +24,9 @@ export function FilmStatusBadge({ status, className }: { status: FilmStatus; cla
   return <Badge className={cn(filmStyles[status], className)}>{FILM_STATUS_LABEL[status]}</Badge>
 }
 
-export function AgeRatingBadge({ rating }: { rating: string }) {
+export function AgeRatingBadge({ rating, className }: { rating: string; className?: string }) {
   return (
-    <Badge variant="outline" className="font-mono">
+    <Badge variant="outline" className={cn("font-mono", className)}>
       {rating}
     </Badge>
   )

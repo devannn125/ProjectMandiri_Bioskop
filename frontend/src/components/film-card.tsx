@@ -14,7 +14,7 @@ export function FilmCard({ film }: { film: Film }) {
           className="ring-1 ring-foreground/5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg group-focus-visible:ring-2 group-focus-visible:ring-ring"
         />
         <div className="absolute top-2 left-2">
-          <AgeRatingBadge rating={film.age_rating} />
+          <AgeRatingBadge rating={film.age_rating} className="border-transparent bg-background/90 shadow-sm backdrop-blur" />
         </div>
       </div>
       <div className="space-y-1">

@@ -14,11 +14,17 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
- * Data contoh untuk development. Semua film, bioskop, dan pengguna bersifat fiktif.
+ * Data contoh untuk development.
+ *
+ * Film memakai judul asli; posternya (milik pemegang hak cipta masing-masing) diunduh dari
+ * Wikipedia saat seeding dan TIDAK disimpan di repository. Bila offline, dipakai poster SVG.
+ * Bioskop, pengguna, transaksi, dan review bersifat fiktif.
  *
  * Akun demo:
  *   admin@bioskop.test / password  (admin)
@@ -26,7 +32,10 @@ use Illuminate\Support\Str;
  */
 class DatabaseSeeder extends Seeder
 {
-    private const SLOTS = ['10:00', '12:30', '15:00', '17:30', '20:00'];
+    /** Jarak antarslot 3 jam 15 menit: cukup untuk film terpanjang (170 menit) + jeda kebersihan. */
+    private const SLOTS = ['10:00', '13:15', '16:30', '19:45'];
+
+    private const PRIME_TIME = '19:45';
 
     public function run(): void
     {
@@ -54,34 +63,35 @@ class DatabaseSeeder extends Seeder
 
     private function seedFilms(Collection $genres): Collection
     {
+        $wiki = 'https://upload.wikimedia.org/wikipedia/en/';
+
+        // [judul, genre, durasi, rating usia, status, tanggal rilis, warna poster cadangan, poster, sinopsis]
         $films = [
-            ['Langit Jingga', ['Drama', 'Keluarga'], 118, '13+', 'now_showing', -20, ['#f97316', '#7c2d12'],
-                'Sepeninggal ayahnya, Laras pulang ke kampung halaman di pesisir selatan untuk mengurus warung kopi keluarga yang hampir bangkrut. Di antara utang, kenangan, dan adik yang menjauh, ia belajar bahwa rumah bukan sekadar tempat, melainkan orang-orang yang menunggu.'],
-            ['Operasi Garuda Hitam', ['Aksi', 'Thriller'], 126, '17+', 'now_showing', -12, ['#334155', '#020617'],
-                'Seorang mantan anggota pasukan khusus dipanggil kembali untuk satu misi terakhir: menyelamatkan sandera di sebuah kapal kargo di Selat Malaka sebelum fajar. Masalahnya, orang yang memberinya perintah mungkin justru dalang di balik penculikan itu.'],
-            ['Rumah di Lereng Bukit', ['Horor'], 102, '17+', 'now_showing', -9, ['#14532d', '#022c22'],
-                'Sebuah keluarga pindah ke rumah tua peninggalan Belanda di lereng bukit yang sepi. Setiap malam Jumat, suara gamelan terdengar dari ruang bawah tanah yang terkunci rapat — padahal tidak ada seorang pun yang tahu di mana kuncinya.'],
-            ['Kancil dan Kota Besar', ['Animasi', 'Keluarga', 'Komedi'], 95, 'SU', 'now_showing', -15, ['#84cc16', '#0e7490'],
-                'Kancil yang cerdik tersesat ke kota metropolitan setelah menumpang truk sayur. Bersama seekor kucing jalanan dan burung gereja yang cerewet, ia harus menemukan jalan pulang sebelum hutannya digusur menjadi pusat perbelanjaan.'],
-            ['Kode Biner', ['Fiksi Ilmiah', 'Thriller'], 132, '13+', 'now_showing', -5, ['#6366f1', '#1e1b4b'],
-                'Tahun 2049, seorang programmer muda di Jakarta menemukan pesan tersembunyi di dalam kode kecerdasan buatan milik pemerintah. Pesan itu ditulis oleh dirinya sendiri — sepuluh tahun dari masa depan.'],
-            ['Senja di Stasiun Tugu', ['Romantis', 'Drama'], 110, '13+', 'now_showing', -25, ['#ec4899', '#581c87'],
-                'Dua orang asing yang selalu naik kereta terakhir dari Yogyakarta mulai bertukar cerita setiap Jumat sore. Tanpa pernah menanyakan nama, mereka saling jatuh cinta — sampai suatu hari salah satu dari mereka tidak muncul.'],
-            ['Kos-Kosan Ceria', ['Komedi'], 98, '13+', 'now_showing', -3, ['#facc15', '#c2410c'],
-                'Enam mahasiswa perantauan dengan sifat bertolak belakang harus bersatu ketika ibu kos mereka mengumumkan kos akan dijual. Rencana-rencana nekat untuk menggagalkan penjualan justru membawa kekacauan yang semakin besar.'],
-            ['Samudra Terakhir', ['Petualangan', 'Fiksi Ilmiah'], 140, '13+', 'coming_soon', 14, ['#0ea5e9', '#082f49'],
-                'Ketika permukaan laut naik dan daratan tinggal sedikit, seorang nelayan muda dan robot penyelam tuanya berlayar mencari pulau legendaris yang konon tak pernah tenggelam.'],
-            ['Pendekar Gunung Lawu', ['Aksi', 'Petualangan'], 121, '17+', 'coming_soon', 28, ['#b91c1c', '#1c1917'],
-                'Di masa akhir kerajaan Majapahit, seorang pendekar perempuan turun gunung untuk membalas dendam atas kehancuran padepokannya, dan menemukan bahwa musuh sebenarnya berada di dalam istana.'],
+            ['Agak Laen', ['Komedi', 'Horor'], 119, '13+', 'now_showing', '2024-02-01', ['#facc15', '#7c2d12'], $wiki.'9/91/Agak_Laen_film_poster.jpg',
+                'Empat sekawan pengelola rumah hantu di sebuah pasar malam berusaha membuat wahana mereka lebih seram agar kembali ramai pengunjung. Rencana itu berantakan ketika seorang pengunjung meninggal di dalam wahana, dan mereka justru nekat menyembunyikan jasadnya.'],
+            ['Dune: Part Two', ['Fiksi Ilmiah', 'Petualangan', 'Aksi'], 165, '13+', 'now_showing', '2024-02-28', ['#d97706', '#1c1917'], $wiki.'5/52/Dune_Part_Two_poster.jpeg',
+                'Paul Atreides bersatu dengan Chani dan kaum Fremen di planet gurun Arrakis untuk membalas kehancuran keluarganya. Di tengah perang melawan Harkonnen, ia harus memilih antara cinta dan takdir yang dapat menyeret seluruh semesta ke dalam perang suci.'],
+            ['Inside Out 2', ['Animasi', 'Keluarga', 'Komedi'], 96, 'SU', 'now_showing', '2024-06-12', ['#a855f7', '#0e7490'], $wiki.'f/f7/Inside_Out_2_poster.jpg',
+                'Riley kini beranjak remaja. Di markas pikirannya, Joy, Sadness, Anger, Fear, dan Disgust kedatangan emosi-emosi baru yang dipimpin Anxiety, yang ingin mengambil alih kendali dan mengubah cara Riley memandang dirinya sendiri.'],
+            ['Pengabdi Setan 2: Communion', ['Horor', 'Thriller'], 119, '17+', 'now_showing', '2022-08-04', ['#3f3f46', '#020617'], $wiki."0/0b/Satan's_Slaves_2_-_Communion.jpg",
+                'Beberapa tahun setelah teror di rumah lama mereka, Rini dan adik-adiknya tinggal bersama sang ayah di sebuah rumah susun di pinggiran Jakarta. Ketika badai datang dan listrik padam, kematian misterius mulai menimpa para penghuni, pertanda bahwa sekte itu belum selesai dengan keluarga mereka.'],
+            ['Mission: Impossible – The Final Reckoning', ['Aksi', 'Thriller', 'Petualangan'], 170, '13+', 'now_showing', '2025-05-23', ['#b91c1c', '#0f172a'], $wiki.'1/1f/Mission_Impossible_–_The_Final_Reckoning_Poster.jpg',
+                'Ethan Hunt dan timnya berpacu dengan waktu untuk menghentikan Entity, kecerdasan buatan yang mengancam menguasai persenjataan nuklir dunia. Setiap pilihan yang pernah Ethan ambil kini menuntut harga dalam misi paling berbahaya sepanjang kariernya.'],
+            ['Jumbo', ['Animasi', 'Keluarga', 'Drama'], 102, 'SU', 'now_showing', '2025-03-31', ['#84cc16', '#0369a1'], $wiki.'7/78/Jumbo_(2025_film).jpg',
+                'Don, anak yatim piatu bertubuh besar yang sering diejek dengan julukan "Jumbo", bertekad tampil di pentas bakat dengan membawakan dongeng warisan orang tuanya. Persiapannya berubah menjadi petualangan ketika ia bertemu Meri, arwah gadis kecil yang meminta bantuan untuk berkumpul kembali dengan keluarganya.'],
+            ['Dilan 1990', ['Romantis', 'Drama'], 110, '13+', 'now_showing', '2018-01-25', ['#ec4899', '#1e3a8a'], $wiki.'1/1b/Poster_dilan.jpg',
+                'Bandung, 1990. Milea, siswi pindahan dari Jakarta, didekati Dilan, anggota geng motor yang nyeleneh tetapi pandai merayu dengan cara-cara yang tak terduga. Dari situlah kisah cinta SMA yang manis dan penuh gombalan khas Dilan dimulai.'],
+            ['Avengers: Doomsday', ['Aksi', 'Fiksi Ilmiah', 'Petualangan'], 150, '13+', 'coming_soon', '2026-12-18', ['#15803d', '#052e16'], $wiki.'e/ee/Avengers_Doomsday_poster.jpg',
+                'Avengers dan para pahlawan dari berbagai semesta harus bersatu menghadapi Victor von Doom, penguasa jenius yang ambisinya mengancam keberadaan seluruh multisemesta.'],
+            ['Dune: Part Three', ['Fiksi Ilmiah', 'Petualangan'], 150, '13+', 'coming_soon', '2026-12-18', ['#ea580c', '#431407'], $wiki.'7/7b/Dune_Part_Three_poster.jpg',
+                'Bertahun-tahun setelah naik takhta, Paul Atreides kini menjadi kaisar yang perang sucinya telah menelan banyak korban. Terjebak di antara ramalan dan konspirasi yang mengepungnya, ia harus menanggung akibat dari kekuasaan yang ia raih.'],
         ];
 
         Storage::disk('public')->makeDirectory('posters');
 
         return collect($films)->map(function ($f) use ($genres) {
-            [$title, $genreNames, $duration, $age, $status, $releaseOffset, $colors, $synopsis] = $f;
+            [$title, $genreNames, $duration, $age, $status, $releaseDate, $colors, $posterUrl, $synopsis] = $f;
             $slug = Str::slug($title);
-            $path = "posters/{$slug}.svg";
-            Storage::disk('public')->put($path, $this->posterSvg($title, implode(' • ', $genreNames), $colors));
 
             $film = Film::create([
                 'title' => $title,
@@ -89,8 +99,8 @@ class DatabaseSeeder extends Seeder
                 'synopsis' => $synopsis,
                 'duration_minutes' => $duration,
                 'age_rating' => $age,
-                'release_date' => today()->addDays($releaseOffset),
-                'poster_path' => $path,
+                'release_date' => $releaseDate,
+                'poster_path' => $this->storePoster($slug, $posterUrl, $title, $genreNames, $colors),
                 'trailer_url' => null,
                 'status' => $status,
             ]);
@@ -98,6 +108,33 @@ class DatabaseSeeder extends Seeder
 
             return $film;
         });
+    }
+
+    /** Unduh poster resmi; jika gagal (offline/diblokir) pakai poster SVG buatan sendiri. */
+    private function storePoster(string $slug, string $url, string $title, array $genreNames, array $colors): string
+    {
+        try {
+            $response = Http::withUserAgent('BioskopOnline-Seeder/1.0 (local development)')
+                ->timeout(20)
+                ->retry(3, 2000, throw: false)
+                ->get($url);
+
+            if ($response->successful() && str_starts_with((string) $response->header('Content-Type'), 'image/')) {
+                $extension = pathinfo(parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION) ?: 'jpg';
+                $path = "posters/{$slug}.{$extension}";
+                Storage::disk('public')->put($path, $response->body());
+
+                return $path;
+            }
+        } catch (Throwable) {
+            // lanjut ke poster cadangan
+        }
+
+        $this->command?->warn("Poster \"{$title}\" gagal diunduh, memakai poster SVG.");
+        $path = "posters/{$slug}.svg";
+        Storage::disk('public')->put($path, $this->posterSvg($title, implode(' • ', $genreNames), $colors));
+
+        return $path;
     }
 
     private function seedCinemas(): Collection
@@ -138,7 +175,7 @@ class DatabaseSeeder extends Seeder
                         'studio_id' => $studio->id,
                         'start_time' => $start,
                         'end_time' => $start->copy()->addMinutes($film->duration_minutes),
-                        'price' => $price + ($time === '20:00' ? 5000 : 0),
+                        'price' => $price + ($time === self::PRIME_TIME ? 5000 : 0),
                         'created_at' => now(),
                         'updated_at' => now(),
                     ];
@@ -182,12 +219,12 @@ class DatabaseSeeder extends Seeder
         }
 
         // Riwayat untuk akun demo: 2 film sudah ditonton + 1 tiket mendatang
-        foreach (['langit-jingga', 'kode-biner'] as $slug) {
+        foreach (['agak-laen', 'dune-part-two'] as $slug) {
             $schedule = Schedule::whereHas('film', fn ($q) => $q->where('slug', $slug))
                 ->where('start_time', '<', now()->subDay())->latest('start_time')->first();
             $this->insertDemoBooking($demo, $schedule, $seatsByStudio, $types);
         }
-        $upcoming = Schedule::whereHas('film', fn ($q) => $q->where('slug', 'operasi-garuda-hitam'))
+        $upcoming = Schedule::whereHas('film', fn ($q) => $q->where('slug', 'mission-impossible-the-final-reckoning'))
             ->where('start_time', '>', now()->addDay())->orderBy('start_time')->first();
         $this->insertDemoBooking($demo, $upcoming, $seatsByStudio, $types);
     }
@@ -251,7 +288,7 @@ class DatabaseSeeder extends Seeder
     {
         $texts = [
             5 => ['Luar biasa! Ceritanya rapi, aktingnya meyakinkan, dan musiknya bikin merinding. Wajib ditonton di bioskop.',
-                'Salah satu film lokal terbaik tahun ini. Saya sampai menonton dua kali dan tetap menikmati setiap adegannya.'],
+                'Salah satu film terbaik tahun ini. Saya sampai menonton dua kali dan tetap menikmati setiap adegannya.'],
             4 => ['Filmnya bagus dan menghibur, hanya saja bagian tengahnya agak lambat. Overall tetap layak ditonton.',
                 'Sinematografinya cantik sekali dan para pemainnya bermain natural. Endingnya sedikit mudah ditebak.'],
             3 => ['Cukup menghibur untuk mengisi akhir pekan, tetapi ceritanya kurang mendalam dan beberapa dialog terasa kaku.'],
@@ -310,7 +347,7 @@ class DatabaseSeeder extends Seeder
   <rect x="40" y="200" width="48" height="4" fill="#fff" fill-opacity="0.8"/>
   {$titleSvg}
   <text x="40" y="530" font-family="Helvetica, Arial, sans-serif" font-size="16" fill="#fff" fill-opacity="0.85" letter-spacing="2">{$genres}</text>
-  <text x="40" y="560" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fff" fill-opacity="0.6" letter-spacing="3">BIOSKOPONLINE ORIGINAL</text>
+  <text x="40" y="560" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fff" fill-opacity="0.6" letter-spacing="3">BIOSKOPONLINE</text>
 </svg>
 SVG;
     }
